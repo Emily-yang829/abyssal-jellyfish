@@ -220,7 +220,7 @@ export function drawBellPlot(
     if (sampleTakenGuide == "all") {
       const x2 = x + (width - x) / 2;
 
-      drawArrowAndLabel(g, x2 - 14, 12, x2, 5, "Sample taken").translate(
+      drawArrowAndLabel(g, x2 - 14, 12, x2, 5, "项目节点").translate(
         0,
         height
       );
@@ -233,10 +233,10 @@ export function drawBellPlot(
 const tooltipFormat = d3.format(".3f");
 
 function getSubcloneTooltip(subclone: Subclone, metrics: SubcloneMetrics) {
-  let title = `Subclone: ${subclone}`;
+  let title = `技术分支: ${subclone}`;
   if (metrics) {
-    title += `\nClonal prevalence: ${tooltipFormat(metrics.clonalPrevalence)}`;
-    title += `\nCancer cell fraction: ${tooltipFormat(
+    title += `\n业务占比: ${tooltipFormat(metrics.clonalPrevalence)}`;
+    title += `\n覆盖度: ${tooltipFormat(
       metrics.cancerCellFraction
     )}`;
   }

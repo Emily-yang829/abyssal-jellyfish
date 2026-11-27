@@ -56,7 +56,7 @@ export function setupGui(
   }
   generalProps.patient ??= patients[0];
 
-  const gui = new GUI({ container: jellyfishGui });
+  const gui = new GUI({ container: jellyfishGui, title: "图谱控制面板" });
   if (controllerStatus === "closed") {
     gui.close();
   } else if (controllerStatus === "hidden") {
@@ -105,6 +105,7 @@ export function setupGui(
   if (patients.length > 1) {
     patientController = gui
       .add(generalProps, "patient", patients)
+      .name("选择项目")
       .onChange(onPatientChange);
   }
 
@@ -117,10 +118,10 @@ export function setupGui(
     .add(generalProps, "zoom", ZOOM_EXTENT[0], ZOOM_EXTENT[1])
     .onChange(onZoomOrPan);
 
-  const optionFolder = gui.addFolder("Options");
+  const optionFolder = gui.addFolder("显示选项");
   optionFolder.close();
 
-  const sizeFolder = optionFolder.addFolder("Sizes");
+  const sizeFolder = optionFolder.addFolder("尺寸布局");
   sizeFolder.add(layoutProps, "sampleHeight", 50, 200);
   sizeFolder.add(layoutProps, "sampleWidth", 50, 200);
   sizeFolder.add(layoutProps, "inferredSampleHeight", 50, 200);
@@ -131,7 +132,7 @@ export function setupGui(
   sizeFolder.onChange(onPatientChange);
   sizeFolder.close();
 
-  const bellFolder = optionFolder.addFolder("Bells");
+  const bellFolder = optionFolder.addFolder("铃铛形态");
   bellFolder.add(layoutProps, "bellTipShape", 0, 1);
   bellFolder.add(layoutProps, "bellTipSpread", 0, 1);
   bellFolder.add(layoutProps, "bellStrokeWidth", 0, 3);
@@ -140,7 +141,7 @@ export function setupGui(
   bellFolder.onChange(onPatientChange);
   bellFolder.close();
 
-  const tentacleFolder = optionFolder.addFolder("Tentacles");
+  const tentacleFolder = optionFolder.addFolder("触手形态");
   tentacleFolder.add(layoutProps, "tentacleWidth", 0.1, 5);
   tentacleFolder.add(layoutProps, "tentacleSpacing", 0, 10);
   tentacleFolder.add(layoutProps, "inOutCPDistance", 0.1, 0.45);
@@ -148,7 +149,7 @@ export function setupGui(
   tentacleFolder.onChange(onPatientChange);
   tentacleFolder.close();
 
-  const colorFolder = optionFolder.addFolder("Colors");
+  const colorFolder = optionFolder.addFolder("配色方案");
   colorFolder.add(layoutProps, "phylogenyColorScheme");
   colorFolder.add(layoutProps, "phylogenyHueOffset", 0, 360);
   colorFolder.add(layoutProps, "phylogenyLightnessStart", 0, 1);
@@ -158,7 +159,7 @@ export function setupGui(
   colorFolder.onChange(onPatientChange);
   colorFolder.close();
 
-  const miscFolder = optionFolder.addFolder("Misc.");
+  const miscFolder = optionFolder.addFolder("其他设置");
   miscFolder.add(layoutProps, "showLegend");
   miscFolder.add(layoutProps, "sampleTakenGuide", [
     "none",
@@ -171,7 +172,7 @@ export function setupGui(
   miscFolder.onChange(onPatientChange);
   miscFolder.close();
 
-  const weightsFolder = optionFolder.addFolder("Cost weights");
+  const weightsFolder = optionFolder.addFolder("布局权重");
   weightsFolder.add(layoutProps, "crossingWeight", 0, 10);
   weightsFolder.add(layoutProps, "pathLengthWeight", 0, 10);
   weightsFolder.add(layoutProps, "orderMismatchWeight", 0, 10);
@@ -180,7 +181,7 @@ export function setupGui(
   weightsFolder.onChange(onPatientChange);
   weightsFolder.close();
 
-  const toolsFolder = gui.addFolder("Tools");
+  const toolsFolder = gui.addFolder("导出工具");
   const tools = {
     downloadSvg: () =>
       downloadSvg(querySvg(), (generalProps.patient ?? "jellyfish") + ".svg"),
@@ -189,9 +190,9 @@ export function setupGui(
     downloadPdf: () =>
       downloadPdf(querySvg(), (generalProps.patient ?? "jellyfish") + ".pdf"),
   };
-  toolsFolder.add(tools, "downloadSvg");
-  toolsFolder.add(tools, "downloadPng");
-  toolsFolder.add(tools, "downloadPdf");
+  toolsFolder.add(tools, "downloadSvg").name("导出 SVG 矢量图");
+  toolsFolder.add(tools, "downloadPng").name("导出 PNG 图片");
+  toolsFolder.add(tools, "downloadPdf").name("导出 PDF 文档");
 
   if (patientController) {
     setupPatientNavigation(jellyfishGui, patients, generalProps, () => {
@@ -409,11 +410,11 @@ const HTML_TEMPLATE = `
         <svg viewBox="0 0 8 16" fill="currentColor">
           <polygon points="8,0 0,8 8,16" />
         </svg>
-        <span>Previous</span>
+        <span>上一个项目</span>
       </button>
       <div class="jellyfish-patient-name"></div>
       <button class="jellyfish-next-patient">
-        <span>Next</span>
+        <span>下一个项目</span>
         <svg viewBox="0 0 8 16" fill="currentColor">
           <polygon points="0,0 8,8 0,16" />
         </svg>

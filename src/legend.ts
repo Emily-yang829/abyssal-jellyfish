@@ -74,7 +74,7 @@ export function drawLegend(
       -17,
       props.rectWidth / 2,
       -props.rectSpacing,
-      "Subclone"
+      "技术分支"
     );
 
     drawBranchLengthGroup(
@@ -180,7 +180,7 @@ function drawBranchLengthGroup(
   tickGroup.line(0, 0, chartWidth, 0).stroke(tickStroke);
 
   lengthGroup
-    .plain("Variants") // TODO: Configurable label
+    .plain("业务变体") // TODO: Configurable label
     .font({
       family: "sans-serif",
       size: 10,

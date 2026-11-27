@@ -22,7 +22,7 @@ function samplesToNodes(
   const root = {
     sample: {
       sample: "root" as SampleId,
-      displayName: "Inferred root",
+      displayName: "项目起点",
       rank: 0,
       parent: null,
       indexNumber: null,

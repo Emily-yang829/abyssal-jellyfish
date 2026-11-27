@@ -1,14 +1,14 @@
 rank	title
-1	Diagnosis
-2	Diagnosis
-3	Diagnosis 2
-4	Diagnosis 3
-5	Interval
-6	Interval
-7	Interval 2
-8	Interval 3
-9	Relapse
-10	Relapse
-11	Relapse 2
-12	Relapse 3
-13	Relapse 4
+1	需求对接
+2	需求对接
+3	方案设计
+4	方案评审
+5	打样试制
+6	打样试制
+7	小批试产
+8	试产验证
+9	量产导入
+10	量产导入
+11	批量交付
+12	客户验收
+13	迭代升级
