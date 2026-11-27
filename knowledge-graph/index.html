@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>山元精密 · 知识库关系图谱</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f4f5f7; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; color: #2b2f36; }
+
+  #stage { position: absolute; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+
+  .topbar {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 22px;
+    background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,255,255,.78));
+    border-bottom: 1px solid #e2e5ea;
+    backdrop-filter: blur(8px);
+  }
+  .topbar h1 { margin: 0; font-size: 20px; letter-spacing: .5px; font-weight: 700; }
+  .topbar h1 .accent { color: #12a8bd; }
+  .topbar .sub { font-size: 12px; color: #8a9099; margin-left: 4px; }
+  .topbar .spacer { flex: 1; }
+  .btn {
+    border: 1px solid #d8dce2; background: #fff; color: #4a5058;
+    font-size: 12px; padding: 7px 13px; border-radius: 7px; cursor: pointer;
+    transition: .15s; font-family: inherit;
+  }
+  .btn:hover { border-color: #12a8bd; color: #0d8ea3; }
+  .btn.active { background: #12a8bd; color: #fff; border-color: #12a8bd; }
+
+  .legend {
+    position: absolute; left: 20px; bottom: 20px; z-index: 5;
+    background: rgba(255,255,255,.92); border: 1px solid #e2e5ea;
+    border-radius: 10px; padding: 12px 15px; backdrop-filter: blur(8px);
+    box-shadow: 0 4px 18px rgba(0,0,0,.05); font-size: 12px;
+  }
+  .legend .lt { font-weight: 700; margin-bottom: 9px; font-size: 12px; color: #3a3f47; }
+  .legend .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #5a6068; }
+  .legend .dot { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0,0,0,.03); }
+  .legend .cnt { color: #a0a6ae; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  .tip {
+    position: absolute; z-index: 9; pointer-events: none;
+    background: rgba(28,32,38,.94); color: #fff; font-size: 12px;
+    padding: 8px 11px; border-radius: 8px; max-width: 260px;
+    box-shadow: 0 6px 22px rgba(0,0,0,.25); opacity: 0; transition: opacity .12s;
+    line-height: 1.5;
+  }
+  .tip .tip-title { font-weight: 700; font-size: 13px; }
+  .tip .tip-cat { color: #b9c0c8; font-size: 11px; }
+
+  .hint {
+    position: absolute; right: 20px; bottom: 20px; z-index: 5;
+    font-size: 11px; color: #9aa0a8; text-align: right; line-height: 1.7;
+  }
+  .stat {
+    position: absolute; left: 22px; top: 68px; z-index: 5;
+    font-size: 11px; color: #a0a6ae; font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1><span class="accent">◆</span> 山元精密 · 知识库关系图谱</h1>
+    <span class="sub">基于真实目录与文档生成</span>
+    <div class="spacer"></div>
+    <button class="btn" id="btnLabels">显示标签</button>
+    <button class="btn" id="btnReheat">重新布局</button>
+    <button class="btn" id="btnReset">复位视图</button>
+  </div>
+  <div class="stat" id="stat"></div>
+  <div id="stage"><canvas id="cv"></canvas></div>
+
+  <div class="legend" id="legend">
+    <div class="lt">分类图例（按知识库目录）</div>
+    <div id="legendRows"></div>
+  </div>
+  <div class="hint" id="hint">
+    滚轮缩放 · 拖动空白处平移 · 拖拽节点 · 悬停查看文档<br>
+    节点 = 目录 / 文档　连线 = 归属与关联
+  </div>
+  <div class="tip" id="tip"></div>
+
+  <script src="graph-data.js"></script>
+  <script>
+  (function () {
+    const G = window.GRAPH_DATA;
+    const nodes = G.nodes, links = G.links;
+    const canvas = document.getElementById('cv');
+    const ctx = canvas.getContext('2d');
+    const tip = document.getElementById('tip');
+    const stat = document.getElementById('stat');
+
+    // 四色：灰(辅助) / 青(客户业务) / 绿(技术方法) / 黄(经营计划)
+    const COLORS = [
+      { core: '#7d838c', hub: '#4b515a', name: '灰 · 辅助归档' },
+      { core: '#17b6c7', hub: '#0e8f9e', name: '青 · 客户与市场/开发信' },
+      { core: '#2fc96f', hub: '#1a9e54', name: '绿 · 产品与技术/方法' },
+      { core: '#f5ac25', hub: '#d98e0a', name: '黄 · 报价/经营/计划' }
+    ];
+
+    // 统计分组节点数
+    const cnt = [0,0,0,0];
+    nodes.forEach(n => cnt[n.group]++);
+    const legendRows = document.getElementById('legendRows');
+    COLORS.forEach((c, i) => {
+      legendRows.insertAdjacentHTML('beforeend',
+        `<div class="row"><span class="dot" style="background:${c.core}"></span><span>${c.name}</span><span class="cnt">${cnt[i]}</span></div>`);
+    });
+    stat.textContent = `${nodes.length} 个节点 · ${links.length} 条连线 · 18 个目录枢纽`;
+
+    let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      W = stage.clientWidth; H = stage.clientHeight;
+      canvas.width = W * DPR; canvas.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    const stage = document.getElementById('stage');
+    resize();
+    window.addEventListener('resize', resize);
+
+    // 视图变换
+    let view = { x: 0, y: 0, k: 1 };
+
+    // 初始化坐标：按分组放在圆周不同位置，青色居中
+    const groupAngles = { 1: null, 0: -Math.PI / 2, 2: Math.PI * 0.78, 3: Math.PI * 0.22 };
+    function initPositions() {
+      const cx = W / 2, cy = H / 2 + 22;
+      const R = Math.min(W, H) * 0.135;
+      const gc = [
+        { x: cx, y: cy - R * 1.05 },       // 灰 上
+        { x: cx, y: cy + R * 0.1 },        // 青 中心
+        { x: cx - R * 0.95, y: cy + R * 0.72 }, // 绿 左下
+        { x: cx + R * 0.95, y: cy + R * 0.72 }  // 黄 右下
+      ];
+      nodes.forEach(n => {
+        const c = gc[n.group];
+        const spread = n.hub ? 0 : 26;
+        n.x = c.x + (Math.random() - 0.5) * spread;
+        n.y = c.y + (Math.random() - 0.5) * spread;
+        n.vx = 0; n.vy = 0;
+        n.gcx = c.x; n.gcy = c.y;
+      });
+    }
+
+    // 邻接表（用于高亮）
+    const adj = nodes.map(() => []);
+    links.forEach(l => { adj[l.source].push(l.target); adj[l.target].push(l.source); });
+
+    let alpha = 1;
+    function simulate() {
+      const n = nodes.length;
+      const fx = new Float64Array(n), fy = new Float64Array(n);
+      const K = 15;           // 理想间距
+      const REP = K * K;      // 斥力系数
+      // 斥力 O(n²)
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          let dx = nodes[j].x - nodes[i].x;
+          let dy = nodes[j].y - nodes[i].y;
+          let d2 = dx * dx + dy * dy;
+          if (d2 < 1) { d2 = 1; dx = Math.random() - 0.5; dy = Math.random() - 0.5; }
+          const d = Math.sqrt(d2);
+          const f = REP / d2;
+          const ux = dx / d, uy = dy / d;
+          fx[i] -= f * ux; fy[i] -= f * uy;
+          fx[j] += f * ux; fy[j] += f * uy;
+        }
+      }
+      // 弹簧引力
+      for (const l of links) {
+        const a = l.source, b = l.target;
+        let dx = nodes[b].x - nodes[a].x, dy = nodes[b].y - nodes[a].y;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const rest = (nodes[a].hub || nodes[b].hub) ? 30 : 16;
+        const f = (d - rest) * 0.02;
+        const ux = dx / d, uy = dy / d;
+        fx[a] += f * ux; fy[a] += f * uy;
+        fx[b] -= f * ux; fy[b] -= f * uy;
+      }
+      // 聚类引力（把节点拉向所属分组中心，枢纽更强）
+      for (let i = 0; i < n; i++) {
+        const nd = nodes[i];
+        const pull = nd.hub ? 0.045 : 0.014;
+        fx[i] += (nd.gcx - nd.x) * pull;
+        fy[i] += (nd.gcy - nd.y) * pull;
+      }
+      // 积分
+      const damp = 0.86;
+      for (let i = 0; i < n; i++) {
+        const nd = nodes[i];
+        if (nd.fixed) continue;
+        nd.vx = (nd.vx + fx[i] * alpha) * damp;
+        nd.vy = (nd.vy + fy[i] * alpha) * damp;
+        // 限速
+        const sp = Math.hypot(nd.vx, nd.vy);
+        if (sp > 12) { nd.vx *= 12 / sp; nd.vy *= 12 / sp; }
+        nd.x += nd.vx; nd.y += nd.vy;
+      }
+      alpha = Math.max(0.08, alpha * 0.992);
+    }
+
+    // 渲染
+    let showLabels = false;
+    let hover = -1;
+    const linkPairs = links.map(l => [l.source, l.target]);
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      // 淡背景网格点，增加质感
+      ctx.save();
+      ctx.setTransform(DPR, 0, 0, DPR, view.x * DPR, view.y * DPR);
+      ctx.scale(view.k, view.k);
+
+      // 连线
+      ctx.lineWidth = 0.6;
+      for (const [a, b] of linkPairs) {
+        const rel = hover >= 0 && (a === hover || b === hover);
+        ctx.strokeStyle = rel ? 'rgba(17,168,189,.55)' : 'rgba(120,128,138,.13)';
+        ctx.lineWidth = rel ? 1.4 : 0.6;
+        ctx.beginPath();
+        ctx.moveTo(nodes[a].x, nodes[a].y);
+        ctx.lineTo(nodes[b].x, nodes[b].y);
+        ctx.stroke();
+      }
+
+      // 节点
+      for (let i = 0; i < nodes.length; i++) {
+        const nd = nodes[i];
+        const c = COLORS[nd.group];
+        const isHover = i === hover;
+        const isNeighbor = hover >= 0 && adj[hover].indexOf(i) >= 0;
+        const r = nd.size * (isHover ? 1.5 : 1);
+        ctx.beginPath();
+        ctx.arc(nd.x, nd.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = nd.hub ? c.hub : c.core;
+        ctx.globalAlpha = (hover >= 0 && !isHover && !isNeighbor) ? 0.35 : 1;
+        if (nd.hub) { ctx.shadowColor = c.core; ctx.shadowBlur = 16; }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+        // 枢纽描边
+        if (nd.hub) {
+          ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+        }
+      }
+
+      // 标签（枢纽始终显示，普通节点可选）
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < nodes.length; i++) {
+        const nd = nodes[i];
+        if (!nd.hub && !showLabels) continue;
+        ctx.font = (nd.hub ? 'bold ' : '') + '11px "Microsoft YaHei", Arial';
+        ctx.fillStyle = nd.hub ? '#2b2f36' : 'rgba(60,66,74,.75)';
+        ctx.shadowColor = '#fff'; ctx.shadowBlur = 4;
+        ctx.fillText(nd.label, nd.x, nd.y - nd.size - 7);
+        ctx.shadowBlur = 0;
+      }
+      ctx.restore();
+    }
+
+    function loop() {
+      if (alpha > 0.081) simulate();
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // 交互：坐标换算
+    function toWorld(px, py) {
+      return { x: (px - view.x) / view.k, y: (py - view.y) / view.k };
+    }
+    function pick(px, py) {
+      const p = toWorld(px, py);
+      let best = -1, bd = 14 / view.k;
+      for (let i = 0; i < nodes.length; i++) {
+        const dx = nodes[i].x - p.x, dy = nodes[i].y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d < Math.max(bd, nodes[i].size + 3) && d < bd + nodes[i].size) {
+          if (d < bd || best < 0) { best = i; bd = d; }
+        }
+      }
+      return best;
+    }
+
+    let dragging = false, dragNode = -1, panStart = null;
+    canvas.addEventListener('mousedown', e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      const hit = pick(px, py);
+      if (hit >= 0) {
+        dragNode = hit; nodes[hit].fixed = true;
+      } else {
+        panStart = { px, py, vx: view.x, vy: view.y };
+      }
+      dragging = true; canvas.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      if (dragging) {
+        if (dragNode >= 0) {
+          const p = toWorld(px, py);
+          nodes[dragNode].x = p.x; nodes[dragNode].y = p.y;
+          nodes[dragNode].vx = 0; nodes[dragNode].vy = 0;
+        } else if (panStart) {
+          view.x = panStart.vx + (px - panStart.px);
+          view.y = panStart.vy + (py - panStart.py);
+        }
+      } else {
+        const hit = pick(px, py);
+        if (hit !== hover) { hover = hit; updateTip(e, px, py); }
+        else if (hit >= 0) { tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      if (dragNode >= 0) { nodes[dragNode].fixed = false; dragNode = -1; }
+      panStart = null; dragging = false; canvas.classList.remove('dragging');
+    });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left, py = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const nk = Math.max(0.3, Math.min(4, view.k * factor));
+      const ratio = nk / view.k;
+      view.x = px - (px - view.x) * ratio;
+      view.y = py - (py - view.y) * ratio;
+      view.k = nk;
+    }, { passive: false });
+
+    function updateTip(e, px, py) {
+      if (hover < 0) { tip.style.opacity = 0; return; }
+      const nd = nodes[hover];
+      tip.innerHTML = `<div class="tip-title">${nd.label}</div><div class="tip-cat">${COLORS[nd.group].name}${nd.hub ? ' · 目录枢纽' : ''}</div>`;
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+      tip.style.opacity = 1;
+    }
+
+    // 按钮
+    document.getElementById('btnLabels').addEventListener('click', function () {
+      showLabels = !showLabels; this.classList.toggle('active', showLabels);
+    });
+    document.getElementById('btnReheat').addEventListener('click', () => { alpha = 1; });
+    document.getElementById('btnReset').addEventListener('click', () => {
+      view = { x: 0, y: 0, k: 1 }; initPositions(); alpha = 1;
+    });
+
+    initPositions();
+    // 预热若干帧，让布局先收敛
+    for (let i = 0; i < 120; i++) simulate();
+    loop();
+  })();
+  </script>
+</body>
+</html>
